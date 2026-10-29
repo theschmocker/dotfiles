@@ -23,7 +23,7 @@ from typing import Optional
 
 SCRIPT_PATH = Path(__file__)
 AGENT_COMMAND="pi"
-PI_VERSION = "0.83.0"
+PI_VERSION = "1.4.0"
 
 def main() -> None:
     ensure_podman_available()
@@ -158,18 +158,25 @@ DEFAULT_SYSTEM_PACKAGES = SystemPackages(
         "tmux",
         "bash-completion",
         "ripgrep",
-    ],
-    extra=[
         "golang",
         "nodejs",
+        "pnpm",
         "python3",
-        "python3-pillow",
-        "zsh",
-        "neovim",
         "rustup",
-        "ImageMagick",
         "sqlite",
         "jq",
+        "file",
+        "diff",
+        "xxd"
+    ],
+    extra=[
+        "zsh",
+        "neovim",
+        "python3-pillow",
+        "python3-httpx",
+        "python3-beautifulsoup4",
+        "ImageMagick",
+        "ffmpeg",
     ],
 )
 
