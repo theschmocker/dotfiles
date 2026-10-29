@@ -105,6 +105,15 @@ if uname -s | grep -q "Linux"; then
     alias pbcopy="wl-copy"
 fi
 
+z() {
+	if ! [ -z "$ZELLIJ" ]; then
+		echo "Already inside of a zellij session"
+		return 1
+	fi
+
+	zellij -s "$(basename $(pwd))"
+}
+
 ztab() {
 	if [ -z "$ZELLIJ" ]; then
 		echo "Must be inside of a zellij session"
