@@ -19,15 +19,44 @@ interface PermissionState {
 	editFiles: string[];
 	writeFiles: string[];
 	bashCommands: string[];
+	/**
+	 * "YOLO" mode.
+	 *
+	 * When enabled, permission prompts get a YOLO_PERMISSION_TIMEOUT grace period:
+	 * - No action before the timeout => the tool call is allowed, exactly as if the
+	 *   user had chosen "Yes".
+	 * - An explicit choice behaves as normal (including "Always allow").
+	 * - Escape makes `ctx.ui.select` resolve with a nullish value, so that must still
+	 *   mean "no", never "timed out". For that reason the prompt is dismissed manually
+	 *   through `signal` instead of using the dialog's `timeout` option.
+	 *
+	 * "Always allow" is unaffected: already-allowed tool calls are never prompted, so
+	 * they never see the timeout.
+	 *
+	 * When disabled, prompting behaves exactly as it always has (waits for an answer).
+	 *
+	 * Persisted alongside the allowlist, so resuming a session (or navigating the
+	 * session tree) restores the mode that was in effect at that point.
+	 */
+	dangerouslyAllowAllToolCalls: boolean;
 }
 
 const DEFAULT_STATE: PermissionState = {
 	editFiles: [],
 	writeFiles: [],
 	bashCommands: [],
+	dangerouslyAllowAllToolCalls: false,
 };
 
 const ALLOWLIST_TYPE = "permission-allowlist";
+
+// YOLO mode: grace period before a permission prompt auto-allows
+const YOLO_PERMISSION_TIMEOUT = 3000;
+
+// Footer status slot that shows the current permission mode
+const YOLO_STATUS_KEY = "yolo";
+const YOLO_STATUS_ON = "Permissions: YOLO";
+const YOLO_STATUS_OFF = "Permissions: Ask";
 
 // Sensitive directories that block new-file bypass
 const SENSITIVE_DIRS = [
@@ -85,6 +114,8 @@ function restoreFromBranch(state: PermissionState, ctx: {
 		state.editFiles = lastAllowlistEntry.editFiles ?? [];
 		state.writeFiles = lastAllowlistEntry.writeFiles ?? [];
 		state.bashCommands = lastAllowlistEntry.bashCommands ?? [];
+		// Older entries predate YOLO mode, so default them to "Ask".
+		state.dangerouslyAllowAllToolCalls = lastAllowlistEntry.dangerouslyAllowAllToolCalls ?? false;
 	}
 }
 
@@ -93,7 +124,13 @@ function persistState(state: PermissionState, pi: ExtensionAPI): void {
 		editFiles: [...state.editFiles],
 		writeFiles: [...state.writeFiles],
 		bashCommands: [...state.bashCommands],
+		dangerouslyAllowAllToolCalls: state.dangerouslyAllowAllToolCalls,
 	});
+}
+
+function updateYoloStatus(ctx: ExtensionContext, enabled: boolean): void {
+	if (!ctx.hasUI) return;
+	ctx.ui.setStatus(YOLO_STATUS_KEY, enabled ? YOLO_STATUS_ON : YOLO_STATUS_OFF);
 }
 
 function isInAllowlist(state: PermissionState, tool: string, target: string): boolean {
@@ -143,21 +180,27 @@ export default function (pi: ExtensionAPI) {
 	// In-memory state
 	const state: PermissionState = { ...DEFAULT_STATE };
 
+	registerYoloCommand(pi, state);
+
 	// Restore on session start
 	pi.on("session_start", async (_event, ctx) => {
 		restoreFromBranch(state, ctx);
+		updateYoloStatus(ctx, state.dangerouslyAllowAllToolCalls);
 	});
 
 	// Restore on tree navigation
 	pi.on("session_tree", async (_event, ctx) => {
 		restoreFromBranch(state, ctx);
+		updateYoloStatus(ctx, state.dangerouslyAllowAllToolCalls);
 	});
 
 	// Clear on shutdown
-	pi.on("session_shutdown", async () => {
+	pi.on("session_shutdown", async (_event, ctx) => {
 		state.editFiles.length = 0;
 		state.writeFiles.length = 0;
 		state.bashCommands.length = 0;
+		state.dangerouslyAllowAllToolCalls = false;
+		if (ctx.hasUI) ctx.ui.setStatus(YOLO_STATUS_KEY, undefined);
 	});
 
 	// Permission gate for dangerous tools
@@ -206,7 +249,7 @@ export default function (pi: ExtensionAPI) {
 
 		let choice: PromptChoice;
 		try {
-			choice = await showPermissionPrompt(event, ctx, toolName, target);
+			choice = await showPermissionPrompt(event, ctx, toolName, target, state.dangerouslyAllowAllToolCalls);
 		} finally {
 			ctx.ui.setToolsExpanded(wasExpanded);
 		}
@@ -226,6 +269,53 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		return undefined;
+	});
+}
+
+function registerYoloCommand(pi: ExtensionAPI, state: PermissionState) {
+	pi.registerCommand("yolo", {
+		description: `Toggle YOLO mode: auto-allow permission prompts after ${YOLO_PERMISSION_TIMEOUT / 1000}s (usage: /yolo on|off)`,
+		handler: async (args, ctx) => {
+			const arg = args.trim().toLowerCase();
+
+			if (arg === "status") {
+				ctx.ui.notify(`YOLO mode is ${state.dangerouslyAllowAllToolCalls ? "on" : "off"}`, "info");
+				return;
+			}
+
+			switch (arg) {
+				case "":
+				case "toggle":
+					state.dangerouslyAllowAllToolCalls = !state.dangerouslyAllowAllToolCalls;
+					break;
+				case "on":
+				case "enable":
+				case "true":
+				case "yes":
+				case "1":
+					state.dangerouslyAllowAllToolCalls = true;
+					break;
+				case "off":
+				case "disable":
+				case "false":
+				case "no":
+				case "0":
+					state.dangerouslyAllowAllToolCalls = false;
+					break;
+				default:
+					ctx.ui.notify("Usage: /yolo [on|off|status]", "warning");
+					return;
+			}
+
+			persistState(state, pi);
+			updateYoloStatus(ctx, state.dangerouslyAllowAllToolCalls);
+			ctx.ui.notify(
+				state.dangerouslyAllowAllToolCalls
+					? `YOLO mode on: permission prompts auto-allow after ${YOLO_PERMISSION_TIMEOUT / 1000}s`
+					: "YOLO mode off: permission prompts wait for an answer",
+				state.dangerouslyAllowAllToolCalls ? "warning" : "info",
+			);
+		},
 	});
 }
 
@@ -321,6 +411,7 @@ async function showPermissionPrompt(
 	ctx: ExtensionContext,
 	toolName: string,
 	target: string,
+	yoloEnabled: boolean,
 ): Promise<PromptChoice> {
 	let title = "⚠️ Dangerous tool call:\n\nAllow?";
 
@@ -336,13 +427,42 @@ async function showPermissionPrompt(
 	}
 
 	const options = buildOptions(toolName, displayTarget ?? target);
-	const choice = await ctx.ui.select(title, options);
 
-	switch (choice) {
-		case options[0]: return "yes";
-		case options[2]: return "always";
-		default: return "no";
+	if (!yoloEnabled) {
+		return toChoice(await ctx.ui.select(title, options), options);
 	}
+
+	// YOLO: auto-allow once the grace period elapses.
+	// The dialog's own `timeout` option is deliberately unused: it dismisses with a
+	// nullish result, indistinguishable from Escape ("no"). Aborting through `signal`
+	// keeps the timeout distinguishable from a cancel.
+	const controller = new AbortController();
+	let timedOut = false;
+	const timer = setTimeout(() => {
+		timedOut = true;
+		controller.abort();
+	}, YOLO_PERMISSION_TIMEOUT);
+
+	const yoloSeconds = Math.round(YOLO_PERMISSION_TIMEOUT / 1000);
+	const yoloTitle = `${title}\n\nAuto-allowing in ${yoloSeconds}s (YOLO)`;
+
+	try {
+		const choice = await ctx.ui.select(yoloTitle, options, { signal: controller.signal });
+		if (choice) return toChoice(choice, options);
+		// Nullish: either the grace period elapsed (allow) or the user cancelled (block).
+		return timedOut ? "yes" : "no";
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+function toChoice(choice: string | undefined, options: string[]): PromptChoice {
+	// Nullish means the dialog was cancelled (or timed out); the caller decides
+	// whether a timeout means "yes", so here it stays "no".
+	if (!choice) return "no";
+	if (choice === options[0]) return "yes";
+	if (options[2] !== undefined && choice === options[2]) return "always";
+	return "no";
 }
 
 function buildOptions(toolName: string, target: string): string[] {
