@@ -1,9 +1,10 @@
 {
-  "defaultProvider": "llama-cpp",
-  "defaultModel": "qwen35b",
-  "lastChangelogVersion": "0.83.0",
+  "defaultProvider": "lsux",
+  "defaultModel": "current-model",
+  "lastChangelogVersion": "1.4.0",
   "theme": "dark",
   "enableInstallTelemetry": false,
   "doubleEscapeAction": "tree",
-  "hideThinkingBlock": false
+  "hideThinkingBlock": false,
+  "fullscreenCopyOnSelect": false
 }
