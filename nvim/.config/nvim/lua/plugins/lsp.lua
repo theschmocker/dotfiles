@@ -238,10 +238,10 @@ return {
 								buildScripts = {
 									enable = true,
 								},
-								features = "all",
+								-- features = "all",
 							},
 							procMacro = {
-								enable = true
+								enable = true,
 							},
 						}
 					}
