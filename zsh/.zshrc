@@ -17,6 +17,7 @@ plugins=(
   git
   nvm
   vi-mode
+  zsh-syntax-highlighting
 )
 
 source "$ZSH/oh-my-zsh.sh"
@@ -44,15 +45,6 @@ bindkey '^N' down-line-or-history
 bindkey '^F' edit-command-line
 
 
-# Android
-# TODO: move these into .env.zsh on work machine
-export ANDROID_HOME=$HOME/Library/Android/sdk
-export PATH=$PATH:$ANDROID_HOME/emulator
-export PATH=$PATH:$ANDROID_HOME/tools
-export PATH=$PATH:$ANDROID_HOME/tools/bin
-export PATH=$PATH:$ANDROID_HOME/platform-tools
-export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin
-
 # Go
 export GOPATH=$HOME/go
 export PATH=$PATH:${GOPATH//://bin:}/bin
@@ -79,6 +71,9 @@ export FZF_DEFAULT_COMMAND='ag --hidden --ignore .git -g ""'
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 
 export MANPAGER="bat -l man -p"
+
+export HISTSIZE=500000
+export SAVEHIST=$HISTSIZE
 
 nvc () {
 	local config_path="$DOTFILES_PATH/nvim/.config/nvim"
