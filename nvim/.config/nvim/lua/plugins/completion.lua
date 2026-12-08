@@ -1,3 +1,18 @@
+local cmp_path_opts = (function ()
+	-- set by `my-edit-command-line` in .zshrc
+	if not vim.env.__ZSH_EDIT_COMMAND then
+		return nil
+	end
+
+	-- hack to make cwd-relative path completion work when editing the shell command line.
+	-- breaks path completion relative to current buffer path, but that's acceptable in this context.
+	return {
+		get_cwd = function (_params)
+			return vim.fn.getcwd()
+		end,
+	}
+end)()
+
 return {
 	{ -- Autocompletion
 		'hrsh7th/nvim-cmp',
@@ -89,7 +104,10 @@ return {
 					},
 					{ name = 'nvim_lsp' },
 					{ name = 'luasnip' },
-					{ name = 'path' },
+					{
+						name = 'path',
+						option = cmp_path_opts,
+					},
 				},
 				preselect = 'None'
 			}

@@ -42,7 +42,17 @@ source ~/.bash_aliases
 # bindkey '^J' down-line-or-history
 bindkey '^P' up-line-or-history
 bindkey '^N' down-line-or-history
-bindkey '^F' edit-command-line
+
+autoload -Uz edit-command-line
+zle -N edit-command-line
+# wraps edit-command-line to set an environment variable I can use to detect
+# command line editing in my neovim config
+my-edit-command-line() {
+	local -x __ZSH_EDIT_COMMAND="1"
+	edit-command-line
+}
+zle -N my-edit-command-line
+bindkey '^F' my-edit-command-line
 
 
 # Go
