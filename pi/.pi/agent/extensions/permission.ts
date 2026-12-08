@@ -22,7 +22,8 @@ interface PermissionState {
 	/**
 	 * "YOLO" mode.
 	 *
-	 * When enabled, permission prompts get a YOLO_PERMISSION_TIMEOUT grace period:
+	 * When enabled, permission prompts get a YOLO grace period (see
+	 * `yoloDelaySeconds`):
 	 * - No action before the timeout => the tool call is allowed, exactly as if the
 	 *   user had chosen "Yes".
 	 * - An explicit choice behaves as normal (including "Always allow").
@@ -39,19 +40,26 @@ interface PermissionState {
 	 * session tree) restores the mode that was in effect at that point.
 	 */
 	dangerouslyAllowAllToolCalls: boolean;
+	/**
+	 * YOLO grace period in seconds, applied to permission prompts while YOLO mode is
+	 * enabled. 0 means no prompt at all: permission prompts are auto-allowed
+	 * immediately. Negative values are treated as 0.
+	 */
+	yoloDelaySeconds: number;
 }
+
+// YOLO mode: default grace period (seconds) before a permission prompt auto-allows
+const DEFAULT_YOLO_DELAY_SECONDS = 3;
 
 const DEFAULT_STATE: PermissionState = {
 	editFiles: [],
 	writeFiles: [],
 	bashCommands: [],
 	dangerouslyAllowAllToolCalls: false,
+	yoloDelaySeconds: DEFAULT_YOLO_DELAY_SECONDS,
 };
 
 const ALLOWLIST_TYPE = "permission-allowlist";
-
-// YOLO mode: grace period before a permission prompt auto-allows
-const YOLO_PERMISSION_TIMEOUT = 3000;
 
 // Footer status slot that shows the current permission mode
 const YOLO_STATUS_KEY = "yolo";
@@ -116,6 +124,7 @@ function restoreFromBranch(state: PermissionState, ctx: {
 		state.bashCommands = lastAllowlistEntry.bashCommands ?? [];
 		// Older entries predate YOLO mode, so default them to "Ask".
 		state.dangerouslyAllowAllToolCalls = lastAllowlistEntry.dangerouslyAllowAllToolCalls ?? false;
+		state.yoloDelaySeconds = lastAllowlistEntry.yoloDelaySeconds ?? DEFAULT_YOLO_DELAY_SECONDS;
 	}
 }
 
@@ -125,6 +134,7 @@ function persistState(state: PermissionState, pi: ExtensionAPI): void {
 		writeFiles: [...state.writeFiles],
 		bashCommands: [...state.bashCommands],
 		dangerouslyAllowAllToolCalls: state.dangerouslyAllowAllToolCalls,
+		yoloDelaySeconds: state.yoloDelaySeconds,
 	});
 }
 
@@ -200,6 +210,7 @@ export default function (pi: ExtensionAPI) {
 		state.writeFiles.length = 0;
 		state.bashCommands.length = 0;
 		state.dangerouslyAllowAllToolCalls = false;
+		state.yoloDelaySeconds = DEFAULT_YOLO_DELAY_SECONDS;
 		if (ctx.hasUI) ctx.ui.setStatus(YOLO_STATUS_KEY, undefined);
 	});
 
@@ -249,7 +260,14 @@ export default function (pi: ExtensionAPI) {
 
 		let choice: PromptChoice;
 		try {
-			choice = await showPermissionPrompt(event, ctx, toolName, target, state.dangerouslyAllowAllToolCalls);
+			choice = await showPermissionPrompt(
+				event,
+				ctx,
+				toolName,
+				target,
+				state.dangerouslyAllowAllToolCalls,
+				state.yoloDelaySeconds,
+			);
 		} finally {
 			ctx.ui.setToolsExpanded(wasExpanded);
 		}
@@ -274,12 +292,29 @@ export default function (pi: ExtensionAPI) {
 
 function registerYoloCommand(pi: ExtensionAPI, state: PermissionState) {
 	pi.registerCommand("yolo", {
-		description: `Toggle YOLO mode: auto-allow permission prompts after ${YOLO_PERMISSION_TIMEOUT / 1000}s (usage: /yolo on|off)`,
+		description: `Toggle YOLO mode, or set its delay in seconds: auto-allow permission prompts (usage: /yolo [delay|on|off|status])`,
 		handler: async (args, ctx) => {
 			const arg = args.trim().toLowerCase();
 
 			if (arg === "status") {
-				ctx.ui.notify(`YOLO mode is ${state.dangerouslyAllowAllToolCalls ? "on" : "off"}`, "info");
+				ctx.ui.notify(
+					`YOLO mode is ${state.dangerouslyAllowAllToolCalls ? "on" : "off"} (delay: ${describeDelay(state.yoloDelaySeconds)})`,
+					"info",
+				);
+				return;
+			}
+
+			// Numeric argument: set the delay (negative values clamp to 0).
+			if (/^-?\d+$/.test(arg)) {
+				const seconds = Math.max(0, parseInt(arg, 10));
+				state.yoloDelaySeconds = seconds;
+				state.dangerouslyAllowAllToolCalls = true;
+				persistState(state, pi);
+				updateYoloStatus(ctx, state.dangerouslyAllowAllToolCalls);
+				ctx.ui.notify(
+					`YOLO mode on: permission prompts ${seconds === 0 ? "auto-allow immediately" : `auto-allow after ${seconds}s`}`,
+					"warning",
+				);
 				return;
 			}
 
@@ -292,18 +327,16 @@ function registerYoloCommand(pi: ExtensionAPI, state: PermissionState) {
 				case "enable":
 				case "true":
 				case "yes":
-				case "1":
 					state.dangerouslyAllowAllToolCalls = true;
 					break;
 				case "off":
 				case "disable":
 				case "false":
 				case "no":
-				case "0":
 					state.dangerouslyAllowAllToolCalls = false;
 					break;
 				default:
-					ctx.ui.notify("Usage: /yolo [on|off|status]", "warning");
+					ctx.ui.notify("Usage: /yolo [delay|on|off|status] (delay in seconds, 0 = no prompt)", "warning");
 					return;
 			}
 
@@ -311,12 +344,16 @@ function registerYoloCommand(pi: ExtensionAPI, state: PermissionState) {
 			updateYoloStatus(ctx, state.dangerouslyAllowAllToolCalls);
 			ctx.ui.notify(
 				state.dangerouslyAllowAllToolCalls
-					? `YOLO mode on: permission prompts auto-allow after ${YOLO_PERMISSION_TIMEOUT / 1000}s`
+					? `YOLO mode on: permission prompts ${describeDelay(state.yoloDelaySeconds)}`
 					: "YOLO mode off: permission prompts wait for an answer",
 				state.dangerouslyAllowAllToolCalls ? "warning" : "info",
 			);
 		},
 	});
+}
+
+function describeDelay(seconds: number): string {
+	return seconds === 0 ? "auto-allow immediately" : `auto-allow after ${seconds}s`;
 }
 
 function registerPermissionAllowlistCommand(pi: ExtensionAPI) {
@@ -412,6 +449,7 @@ async function showPermissionPrompt(
 	toolName: string,
 	target: string,
 	yoloEnabled: boolean,
+	yoloDelaySeconds: number,
 ): Promise<PromptChoice> {
 	let title = "⚠️ Dangerous tool call:\n\nAllow?";
 
@@ -432,6 +470,13 @@ async function showPermissionPrompt(
 		return toChoice(await ctx.ui.select(title, options), options);
 	}
 
+	const yoloDelayMs = Math.max(0, yoloDelaySeconds) * 1000;
+
+	if (yoloDelayMs === 0) {
+		// No grace period: auto-allow without showing a prompt.
+		return "yes";
+	}
+
 	// YOLO: auto-allow once the grace period elapses.
 	// The dialog's own `timeout` option is deliberately unused: it dismisses with a
 	// nullish result, indistinguishable from Escape ("no"). Aborting through `signal`
@@ -441,10 +486,9 @@ async function showPermissionPrompt(
 	const timer = setTimeout(() => {
 		timedOut = true;
 		controller.abort();
-	}, YOLO_PERMISSION_TIMEOUT);
+	}, yoloDelayMs);
 
-	const yoloSeconds = Math.round(YOLO_PERMISSION_TIMEOUT / 1000);
-	const yoloTitle = `${title}\n\nAuto-allowing in ${yoloSeconds}s (YOLO)`;
+	const yoloTitle = `${title}\n\nAuto-allowing in ${Math.round(yoloDelayMs / 1000)}s (YOLO)`;
 
 	try {
 		const choice = await ctx.ui.select(yoloTitle, options, { signal: controller.signal });
