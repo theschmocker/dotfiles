@@ -392,9 +392,6 @@ want it on a key that's easier to hit"
   (when vue-minor-mode
     (schmo/unset-vue-web-mode-padding)))
 
-;; WIP regexp for highlighting compilation errors for a work Vue project
-;; "^\\(\\[vue-tsc\\] ?\\)? \\(.*?\\):\\([[:digit:]]+\\):\\([[:digit:]]+\\) - error"
-
 (add-hook 'web-mode-hook 'web-mode-language-triggers-mode)
 
 (defun schmo/svelte-web-mode-padding ()
@@ -426,20 +423,6 @@ want it on a key that's easier to hit"
 ;;   :around #'web-mode-yasnippet-exit-hook
 ;;   (when (not (string= "css" (web-mode-language-at-pos)))
 ;;     (funcall fn)))
-
-;; TODO: see if this is still necessary once I update to Emacs 30 in windows vm
-(when IS-WINDOWS
-  (defmacro schmo/fix-windows-float-conversion-fn (fn)
-    `(defadvice! ,(intern (concat "schmo/fix-" (symbol-name (cadr fn)))) (orig-fn &rest args)
-       :around ,fn
-       (if (= 0.0 (car args))
-           0
-         (apply orig-fn args))))
-
-  (schmo/fix-windows-float-conversion-fn #'floor)
-  (schmo/fix-windows-float-conversion-fn #'round)
-  (schmo/fix-windows-float-conversion-fn #'ceiling)
-  (schmo/fix-windows-float-conversion-fn #'truncate))
 
 (setq emmet-indent-after-insert nil)
 ;; Something about emmet-expand-yas breaks undo... just use emmet-expand-line instead
