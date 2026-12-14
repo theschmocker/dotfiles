@@ -5,16 +5,14 @@
 
 ;; Personal lisp packages outside of doom's module system
 (require 'schmo-lib)
-(require 'msbuild)
 (require 'web-mode-language-triggers)
-(require 'misc-tools)
 
 (setq user-full-name "Jacob"
       user-mail-address "")
 
 (doom-font!
  (:family "MonoLisa Nerd Font" :size 13)
- (:family "MonoLisa" :size (if IS-WINDOWS 28 13))
+ (:family "MonoLisa" :size 13)
  (:family "Dank Mono" :size 14))
 
 (doom-variable-pitch-font!
@@ -130,8 +128,7 @@
       (:prefix "c"
        :desc "Jump to references" "f" #'+lookup/references
        :desc "Format buffer/region" "F" #'+format/region-or-buffer
-       "D" nil
-       "o" #'schmo/try-find-alt-type)
+       "D" nil)
 
       (:prefix "w"
                ("w" 'ace-window)
@@ -159,7 +156,6 @@
                ("w" '+vertico/switch-workspace-buffer))
 
       (:prefix "i"
-               (:desc "UUID" "U" #'schmo/insert-uuid)
                (:prefix ("n" . "number")
                         (:desc "Relative units" "r" 'schmo/insert-relative-units)))
       (:prefix "p"
@@ -238,28 +234,14 @@
     :name 'typescript-svelte-plugin
     :activation-fn #'schmo/svelte-project-p
     :package "typescript-svelte-plugin"
-    :dependency-of 'svelte-language-server))
-
-  (when IS-WINDOWS
-    (setq lsp-volar-take-over-mode nil)
-    (lsp-ts-plugin-manager-register
-     (lsp-ts-plugin-manager-plugin
-      :name 'typescript-vue-plugin
-      :activation-fn (lambda (&rest _)
-                       (thread-last (schmo/get-project-package-json-files)
-                                    (mapcar #'file-name-directory)
-                                    (cl-some #'schmo/vue-project-p)))
-      :package "typescript-vue-plugin"))))
+    :dependency-of 'svelte-language-server)))
 
 (after! lsp-ui
   (setq lsp-ui-doc-max-width 100
         lsp-ui-doc-max-height 13
         lsp-ui-doc-delay 0
         lsp-signature-render-documentation nil
-        lsp-ui-doc-include-signature t)
-  (when IS-WINDOWS
-    ;; too slow on win with C#
-    (setq lsp-lens-enable nil)))
+        lsp-ui-doc-include-signature t))
 
 (map! (:n "gh" 'schmo/lsp-glance-or-lookup))
 (defun schmo/lsp-glance-or-lookup ()
@@ -285,28 +267,6 @@
 
 ;; Copied from lsp-mode docs to fix some workspace folder weirdness
 (advice-add 'lsp :before (lambda (&rest _args) (eval '(setf (lsp-session-server-id->folders (lsp-session)) (ht)))))
-
-;; I work on a project that has vue in the devDependencies... for reasons. This ensures that volar gets initialized in that workspace
-(advice-add 'lsp-volar--vue-project-p :override #'schmo/vue-project-p)
-
-(defadvice! schmo/lsp-volar--vue-project-p (orig &rest args)
-  :around 'lsp-volar--activate-p
-  (and (schmo/vue-project-p (lsp-workspace-root))
-       (apply orig args)))
-
-
-(defadvice! schmo/lsp-find-session-folder (orig-lsp-find-session-folder session file-name)
-  "Advice around `lsp-find-session-folder'.
-
-Use the solution root for C# files instead of the closest project folder.
-Prevents spawning additional omnisharp processes inside of solution projects,
-especially those which DO need their own language server processes for frontend
-code"
-  :around 'lsp-find-session-folder
-  (if (and (string-match-p "\\.cs\\'" file-name)
-           lsp-csharp-solution-file)
-      (file-name-directory lsp-csharp-solution-file)
-    (funcall orig-lsp-find-session-folder session file-name)))
 
 ;;; Which key
 (setq which-key-idle-delay 0.25)
@@ -411,18 +371,6 @@ want it on a key that's easier to hit"
   ;; just disabling web-modes auto-pairing altogether for now; smartparens covers
   ;; most of my needs
   (setq web-mode-enable-auto-pairing nil))
-(add-to-list 'auto-mode-alist '("\\.cshtml\\'" . web-mode))
-
-;; TODO: still necessary?
-;; Fix newline behavior in comments in web-mode. Seems like a new problem after upgrading
-;; to Emacs 29.
-(setq-hook! 'web-mode-hook comment-line-break-function #'web-mode-comment-indent-new-line)
-
-;; (defadvice! schmo/web-mode-yasnippet-exit-hook (fn)
-;;   "Workaround an LSP timeout issue when completing css snippets in vue files"
-;;   :around #'web-mode-yasnippet-exit-hook
-;;   (when (not (string= "css" (web-mode-language-at-pos)))
-;;     (funcall fn)))
 
 (setq emmet-indent-after-insert nil)
 ;; Something about emmet-expand-yas breaks undo... just use emmet-expand-line instead
@@ -446,9 +394,8 @@ want it on a key that's easier to hit"
       :gni "C-l" (cmds! (and (modulep! :editor snippets)
                              (yas-maybe-expand-abbrev-key-filter 'yas-expand))
                         #'yas-expand))
-;;; Misc
 
-(msbuild-auto-project-mode 1)
+;;; Misc
 
 (setq whitespace-global-modes nil)
 (advice-add #'+whitespace-highlight-incorrect-indentation-h :override #'ignore)
@@ -521,127 +468,6 @@ CSS. If `arg' is non-nil, then prompts for a base. Base defaults to 16."
 (setq org-directory "~/org/")
 (add-to-list 'org-modules 'ol-info)
 
-(defun schmo/org-insert-week ()
-  (interactive)
-  (let ((monday-label (let ((date (calendar-current-date)))
-                        (cl-destructuring-bind (month day _year)
-                            (calendar-gregorian-from-absolute
-                             (1+ (- (calendar-absolute-from-gregorian date)
-                                    (calendar-day-of-week date))))
-                          (format "%02d/%02d" month day)))))
-    (newline)
-    (insert (concat "* " monday-label))
-    (dolist (day '("Mon" "Tue" "Wed" "Thu" "Fri"))
-      (newline)
-      (insert (concat "** " day))
-      (newline)
-      (insert "- "))))
-
-(defun schmo/parse-minutes-org (org-line)
-  (let* ((parts (thread-first org-line
-                              (split-string " ")
-                              (last)
-                              (car)
-                              (split-string ":")))
-         (hours-in-minutes (if (string-empty-p (car parts))
-                               0
-                             (floor (* 60 (string-to-number (car parts))))))
-         (minutes (if (or (null (cdr parts))
-                          (string-empty-p (cadr parts)))
-                      0
-                    (string-to-number (cadr parts)))))
-    (+ hours-in-minutes minutes)))
-
-(defun schmo/minutes-to-hours-string (time-in-mins)
-  (let ((res "")
-        (hours (/ time-in-mins 60))
-        (mins (% time-in-mins 60)))
-    (when (< 0 hours)
-      (setq res (number-to-string hours)))
-    (setq res (concat res ":" (s-pad-left 2 "0" (number-to-string mins))))
-    res))
-
-(defvar-local schmo/org-hours-overlays nil)
-
-(defun schmo/org-hours-clear-overlays ()
-  (dolist (o schmo/org-hours-overlays)
-    (delete-overlay o))
-  (setq schmo/org-hours-overlays nil))
-
-(defun schmo/org-element-text-content (element)
-  (if-let ((beg (org-element-property :contents-begin element))
-           (end (org-element-property :contents-end element)))
-      (buffer-substring-no-properties beg end)
-    ""))
-
-(defun schmo/org-hours-compute-and-apply-overlays ()
-  (schmo/org-hours-clear-overlays)
-  (let ((day-table (make-hash-table :test #'eq))
-        (week-table (make-hash-table :test #'eq)))
-
-    (org-element-map (org-element-parse-buffer) 'headline
-      (lambda (headline)
-        (let ((headline-level (org-element-property :level headline)))
-          (cond
-           ((eql headline-level 1)
-            (when (not (gethash headline week-table))
-              (setf (gethash headline week-table) 0)))
-
-           ((> headline-level 1)
-            (when (not (gethash headline day-table))
-              (setf (gethash headline day-table) 0))
-            (org-element-map headline 'plain-list
-              (lambda (l)
-                (org-element-map l 'item
-                  (lambda (item)
-                    (let ((item-mins (thread-last (schmo/org-element-text-content item)
-                                                  (string-trim)
-                                                  (schmo/parse-minutes-org))))
-                      (cl-incf (gethash headline day-table) item-mins)
-                      (when-let* ((week-headline (org-element-parent headline))
-                                  (headlinep (org-element-type-p week-headline 'headline)))
-                        (cl-incf (gethash week-headline week-table) item-mins))))))))))))
-
-    (cl-labels ((org-hours-add-heading-overlay (element minutes)
-                  (let* ((hours-text (schmo/minutes-to-hours-string minutes))
-                         (overlay-text (concat "  " hours-text " "))
-                         (heading-begin (org-element-begin element))
-                         (heading-line-end (save-excursion
-                                             (goto-char heading-begin)
-                                             (line-end-position)))
-                         (o (make-overlay heading-line-end
-                                          heading-line-end)))
-                    (put-text-property 1 (length overlay-text) 'face '(:background "#2a283e":foreground "#908caa") overlay-text)
-                    (overlay-put o 'after-string overlay-text)
-                    (add-to-list 'schmo/org-hours-overlays o))))
-
-      (maphash #'org-hours-add-heading-overlay day-table)
-      (maphash #'org-hours-add-heading-overlay week-table))))
-
-(defun schmo/org-hours-after-change-h (&rest args)
-  (unwind-protect
-      (schmo/org-hours-compute-and-apply-overlays)
-    nil))
-
-(define-minor-mode org-hours-minor-mode ()
-  :global t
-  (unless (derived-mode-p 'org-mode)
-    (error "Cannot use org-hours-minor-mode outside of org-mode"))
-  (if org-hours-minor-mode
-      (progn
-        (schmo/org-hours-after-change-h)
-        (add-hook 'after-change-functions 'schmo/org-hours-after-change-h nil t))
-    (remove-hook 'after-change-functions 'schmo/org-hours-after-change-h t)
-    (schmo/org-hours-clear-overlays)))
-
-(defun schmo/after-change-major-mode-enable-org-hours-minor-mode-h ()
-  (when (and (derived-mode-p 'org-mode)
-             (buffer-file-name)
-             (string= "hours.org" (file-name-nondirectory (buffer-file-name))))
-    (org-hours-minor-mode 1)))
-
-(add-hook 'after-change-major-mode-hook 'schmo/after-change-major-mode-enable-org-hours-minor-mode-h)
-
 ;;; better-jumper
 
 (advice-add 'avy-action-goto :around #'doom-set-jump-maybe-a)
@@ -660,7 +486,6 @@ CSS. If `arg' is non-nil, then prompts for a base. Base defaults to 16."
         (typescript "https://github.com/tree-sitter/tree-sitter-typescript" "master" "typescript/src")
         (yaml "https://github.com/ikatyang/tree-sitter-yaml")
         (vue "https://github.com/ikatyang/tree-sitter-vue")
-        (c-sharp "https://github.com/tree-sitter/tree-sitter-c-sharp")
         (rust "https://github.com/tree-sitter/tree-sitter-rust")))
 
 (add-to-list 'auto-mode-alist '("\\.json\\'" . json-ts-mode))
@@ -668,24 +493,11 @@ CSS. If `arg' is non-nil, then prompts for a base. Base defaults to 16."
 (add-to-list 'auto-mode-alist '("\\.ts\\'" . typescript-ts-mode))
 (add-to-list 'auto-mode-alist '("\\.tsx\\'" . tsx-ts-mode))
 
-(add-hook 'csharp-tree-sitter-mode-local-vars-hook #'lsp! 'append)
-(add-hook 'csharp-mode-hook #'lsp!)
-
-(add-to-list 'auto-mode-alist '("\\.cs\\'" . csharp-ts-mode))
-
-(add-hook 'csharp-ts-mode-local-vars-hook #'lsp! 'append)
-
 (setq typescript-ts-mode-indent-offset 4)
 (add-hook 'typescript-ts-base-mode-hook (lambda ()
                                           (setq-local comment-multi-line t)
                                           (when indent-tabs-mode
                                             (setq-local typescript-ts-mode-indent-offset tab-width))))
-
-;; The built in directive queries cause errors
-(after! csharp-mode
-  (setq csharp-ts-mode--font-lock-settings (cl-remove-if (lambda (r)
-                                                           (eq (nth 2 r) 'directives))
-                                                         csharp-ts-mode--font-lock-settings)))
 
 (defface font-lock-constructor-face
   '((t . (:inherit font-lock-function-name-face
@@ -694,35 +506,6 @@ CSS. If `arg' is non-nil, then prompts for a base. Base defaults to 16."
 
 (autoload 'treesit-additional-font-lock-rules "treesit-additional-font-lock-rules")
 (after! treesit
-  (treesit-additional-font-lock-rules 'csharp-ts-mode
-    :language 'c-sharp
-    :feature 'definition
-    :override t
-    '((using_directive (identifier) @font-lock-variable-name-face)
-      (qualified_name (identifier) @font-lock-variable-name-face)
-      (qualified_name "." @font-lock-punctuation-face)
-
-      (property_declaration
-       type: (generic_name (identifier) @font-lock-type-face))
-
-      (constructor_declaration
-       name: (_) @font-lock-constructor-face)
-
-      (expression_statement
-       (assignment_expression left: (identifier) @font-lock-variable-name-face))
-
-      (object_creation_expression
-       type: (identifier) @font-lock-constructor-face)
-      (object_creation_expression
-       type: (generic_name (identifier) @font-lock-constructor-face)))
-
-    :language 'c-sharp
-    :feature 'type
-    :override t
-    '((predefined_type) @font-lock-builtin-face
-      (void_keyword) @font-lock-builtin-face
-      (implicit_type "var" @font-lock-keyword-face)))
-
   (cl-loop for (mode . feature) in '((typescript-ts-mode . identifier)
                                      (vue-ts-mode . vue-typescript-identifier))
            do (apply #'treesit-additional-font-lock-rules
@@ -762,8 +545,6 @@ CSS. If `arg' is non-nil, then prompts for a base. Base defaults to 16."
 (add-hook 'tsx-ts-mode-local-vars-hook #'lsp! 'append)
 (add-hook 'js-ts-mode-local-vars-hook #'lsp! 'append)
 
-(autoload 'cs-ts-extras-convert-to-typescript-at-point-dwim "cs-ts-extras" nil t)
-
 (autoload 'jsx-ts-extras-auto-close-mode "jsx-ts-extras")
 (add-hook 'tsx-ts-mode-hook #'jsx-ts-extras-auto-close-mode)
 (autoload 'jsx-ts-extras-auto-open-tag-mode "jsx-ts-extras")
@@ -779,159 +560,6 @@ CSS. If `arg' is non-nil, then prompts for a base. Base defaults to 16."
    :mode tsx-ts-mode
    (:localleader
     :desc "Go to matching element tag" "m" #'jsx-ts-extras-element-match))
-
-(map!
- :mode csharp-ts-mode
- :localleader
- :desc "Convert type def to TypeScript" "c" #'cs-ts-extras-convert-to-typescript-at-point-dwim)
-
-;; TODO: check to see if the built-in settings are still broken in Emacs 30
-(defun schmo/reapply-csharp-ts-mode-font-lock-settings ()
-  "Fixes csharp-ts-mode font lock with latest version of parser"
-  (interactive)
-  (setq csharp-ts-mode--keywords
-        '("this" "add" "alias" "as" "base" "break" "case" "catch" "checked" "class" "continue"
-          "default" "delegate" "do" "else" "enum" "event" "explicit" "extern" "finally"
-          "for" "foreach" "global" "goto" "if" "implicit" "interface" "is" "lock"
-          "namespace" "notnull" "operator" "params" "return" "remove" "sizeof"
-          "stackalloc" "static" "struct" "switch" "throw" "try" "typeof" "unchecked"
-          "using" "while" "new" "await" "in" "yield" "get" "set" "when" "out" "ref" "from"
-          "where" "select" "record" "init" "with" "let"))
-
-  (let ((ops '("--" "-" "-=" "&" "&=" "&&" "+" "++" "+=" "<" "<=" "<<" "<<=" "="
-               "==" "!" "!=" "=>" ">" ">=" ">>" ">>=" ">>>" ">>>=" "|" "|=" "||"
-               "?" "??" "??=" "^" "^=" "~" "*" "*=" "/" "/=" "%" "%=" ":")))
-    (setq csharp-ts-mode--font-lock-settings
-          (treesit-font-lock-rules
-           :language 'c-sharp
-           :feature 'bracket
-           '((["(" ")" "[" "]" "{" "}" (interpolation_brace)]) @font-lock-bracket-face)
-
-           :language 'c-sharp
-           :feature 'delimiter
-           `((["," ":" ";"]) @font-lock-delimiter-face
-             ([,@ops]) @font-lock-operator-face
-             )
-
-           :language 'c-sharp
-           :override t
-           :feature 'comment
-           '((comment) @font-lock-comment-face)
-
-           :language 'c-sharp
-           :override t
-           :feature 'keyword
-           `([,@csharp-ts-mode--keywords] @font-lock-keyword-face
-             (modifier) @font-lock-keyword-face
-             (implicit_type) @font-lock-keyword-face)
-
-           :language 'c-sharp
-           :override t
-           :feature 'property
-           `((attribute name: (identifier) @font-lock-property-use-face))
-
-           :language 'c-sharp
-           :override t
-           :feature 'literal
-           `((integer_literal) @font-lock-number-face
-             (real_literal) @font-lock-number-face
-             (null_literal) @font-lock-constant-face
-             (boolean_literal) @font-lock-constant-face)
-
-           :language 'c-sharp
-           :override t
-           :feature 'string
-           `([(character_literal)
-              (string_literal)
-              (raw_string_literal)
-              (verbatim_string_literal)
-              ;; (interpolated_string_expression)
-              (string_content)
-              (interpolation_start)
-              (interpolation_quote)] @font-lock-string-face)
-
-           :language 'c-sharp
-           :override t
-           :feature 'escape-sequence
-           '((escape_sequence) @font-lock-escape-face)
-
-           :language 'c-sharp
-           :feature 'type
-           :override t
-           '((generic_name (identifier) @font-lock-type-face)
-             (type_parameter (identifier) @font-lock-type-face)
-             (parameter type: (identifier) @font-lock-type-face)
-             (type_argument_list (identifier) @font-lock-type-face)
-             (as_expression right: (identifier) @font-lock-type-face)
-             (is_expression right: (identifier) @font-lock-type-face)
-             (_ type: (identifier) @font-lock-type-face)
-             (predefined_type) @font-lock-builtin-face
-             )
-
-           :language 'c-sharp
-           :feature 'definition
-           :override t
-           '((interface_declaration name: (identifier) @font-lock-type-face)
-             (class_declaration name: (identifier) @font-lock-type-face)
-             (enum_declaration name: (identifier) @font-lock-type-face)
-             (struct_declaration (identifier) @font-lock-type-face)
-             (record_declaration (identifier) @font-lock-type-face)
-             (namespace_declaration name: (identifier) @font-lock-type-face)
-             (constructor_declaration name: (identifier) @font-lock-constructor-face)
-             (destructor_declaration name: (identifier) @font-lock-constructor-face)
-             (base_list (identifier) @font-lock-type-face)
-             (enum_member_declaration (identifier) @font-lock-variable-name-face)
-             (parameter name: (identifier) @font-lock-variable-name-face)
-             (implicit_parameter) @font-lock-variable-name-face
-             )
-
-           :language 'c-sharp
-           :feature 'function
-           '((method_declaration name: (identifier) @font-lock-function-name-face)
-             (local_function_statement name: (identifier) @font-lock-function-name-face)
-             (invocation_expression
-              function: (member_access_expression
-                         name: (identifier) @font-lock-function-call-face))
-             (invocation_expression
-              function: (identifier) @font-lock-function-call-face)
-             (invocation_expression
-              function: (member_access_expression
-                         name: (generic_name (identifier) @font-lock-function-call-face)))
-             (invocation_expression
-              function: (generic_name (identifier) @font-lock-function-call-face)))
-
-           :language 'c-sharp
-           :feature 'expression
-           '((identifier) @font-lock-variable-use-face)
-
-           :language 'c-sharp
-           :feature 'directives
-           :override t
-           '((preproc_if
-              "#if" @font-lock-preprocessor-face)
-             (preproc_if
-              "#endif" @font-lock-preprocessor-face)
-             (preproc_elif
-              "#elif" @font-lock-preprocessor-face)
-             (preproc_else
-              "#else" @font-lock-preprocessor-face)
-             ;; (preproc_endif) @font-lock-preprocessor-face
-             (preproc_define
-              "#define" @font-lock-preprocessor-face
-              (preproc_arg) @font-lock-constant-face)
-             (preproc_undef
-              "#undef" @font-lock-preprocessor-face
-              (preproc_arg) @font-lock-constant-face)
-
-             (preproc_nullable) @font-lock-preprocessor-face
-             (preproc_pragma) @font-lock-preprocessor-face
-             (preproc_region
-              "#region" @font-lock-preprocessor-face
-              (preproc_arg) @font-lock-comment-face)
-             (preproc_endregion) @font-lock-preprocessor-face)))))
-
-(after! csharp-mode
-  (schmo/reapply-csharp-ts-mode-font-lock-settings))
 
 ;;; gptel
 
