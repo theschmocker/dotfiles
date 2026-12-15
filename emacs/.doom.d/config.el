@@ -51,6 +51,10 @@
 ;; Maximize window on startup
 (add-to-list 'default-frame-alist '(fullscreen . maximized))
 
+;; ensures that the doom machinery which sets (persp-parameter '+workspace-project)
+;; runs when selecting the initial project after launch
+(setq +workspaces-on-switch-project-behavior t)
+
 (defun schmo/frame-title-format ()
   (if-let* ((ws-proj (persp-parameter '+workspace-project)))
       (format "%s | Doom Emacs" (projectile-project-name ws-proj))
