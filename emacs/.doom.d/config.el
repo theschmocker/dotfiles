@@ -114,6 +114,15 @@
     (let ((projectile-project-root (persp-parameter '+workspace-project)))
       (call-interactively 'projectile-find-file))))
 
+(defun schmo/workspace-switch-to ()
+  "Wraps `+workspace/switch-to', removing the current workspace"
+  (interactive)
+  (let ((orig (symbol-function '+workspace-list-names)))
+    (cl-letf (((symbol-function '+workspace-list-names) (lambda ()
+                                                          (cl-remove (persp-name (get-current-persp))
+                                                                     (funcall orig)))))
+      (call-interactively '+workspace/switch-to))))
+
 (map! :leader
       :desc "Find file in project" "SPC" 'schmo/project-find-file
       ;; Swapped from defaults
@@ -168,7 +177,7 @@
                "d" #'project-find-dir)
       (:prefix "TAB"
                ;; swapped from doom default
-               (:desc "Switch workspace" "TAB" #'+workspace/switch-to)
+               (:desc "Switch workspace" "TAB" 'schmo/workspace-switch-to)
                (:desc "Display tab bar" "." #'+workspace/display))
       (:prefix ("l" . "llm")
                (:desc "Add text to LLM context" "a" #'gptel-add)
