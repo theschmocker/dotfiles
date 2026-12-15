@@ -86,13 +86,14 @@
 
 ;; Cleverparens
 (setq evil-cleverparens-use-s-and-S nil)
+(setq evil-cleverparens-use-regular-insert t)
 (add-hook! '(emacs-lisp-mode-hook
              lisp-mode-hook
              clojure-mode-hook
+             cider-repl-mode-hook
              scheme-mode-hook
              fennel-mode-hook)
            #'evil-cleverparens-mode)
-
 ;; Avy
 (setq avy-keys '(?j ?k ?f ?d ?l ?h ?g ?s ?a))
 (map! (:n "s" (lambda ()
