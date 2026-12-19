@@ -446,6 +446,14 @@ want it on a key that's easier to hit"
   ("l" #'evil-window-increase-width "Increase Width")
   ("=" #'balance-windows "Balance"))
 
+;; TODO I think broken since consolidation of elisp-demos into the helpful fork
+;; helpful-demos.org doesn't get a link in the build dir, so the default path doesn't work.
+;; Not quite sure why this wasn't an issue with the elisp-demos package. A rough hypothesis:
+;; has to do with straight.el's file inclusion behavior. maybe because elisp-demos.org shares
+;; a prefix with an included el package file (elisp-demos.el), it was included, implicitly.
+(after! helpful
+  (add-to-list 'helpful-demos-files
+               (file-name-concat straight-base-dir "repos" "helpful" "helpful-demos.org")))
 ;;; CSS
 
 (defun schmo/insert-relative-units (val &optional arg)
