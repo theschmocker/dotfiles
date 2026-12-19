@@ -514,22 +514,6 @@ CSS. If `arg' is non-nil, then prompts for a base. Base defaults to 16."
 
 (setq treesit-font-lock-level 4)
 
-(setq treesit-language-source-alist
-      '((css "https://github.com/tree-sitter/tree-sitter-css")
-        (html "https://github.com/tree-sitter/tree-sitter-html")
-        (javascript "https://github.com/tree-sitter/tree-sitter-javascript" "master" "src")
-        (json "https://github.com/tree-sitter/tree-sitter-json")
-        (tsx "https://github.com/tree-sitter/tree-sitter-typescript" "master" "tsx/src")
-        (typescript "https://github.com/tree-sitter/tree-sitter-typescript" "master" "typescript/src")
-        (yaml "https://github.com/ikatyang/tree-sitter-yaml")
-        (vue "https://github.com/ikatyang/tree-sitter-vue")
-        (rust "https://github.com/tree-sitter/tree-sitter-rust")))
-
-(add-to-list 'auto-mode-alist '("\\.json\\'" . json-ts-mode))
-(add-to-list 'auto-mode-alist '("\\.js\\'" . js-ts-mode))
-(add-to-list 'auto-mode-alist '("\\.ts\\'" . typescript-ts-mode))
-(add-to-list 'auto-mode-alist '("\\.tsx\\'" . tsx-ts-mode))
-
 (setq typescript-ts-mode-indent-offset 4)
 (add-hook 'typescript-ts-base-mode-hook (lambda ()
                                           (setq-local comment-multi-line t)
@@ -578,10 +562,6 @@ CSS. If `arg' is non-nil, then prompts for a base. Base defaults to 16."
          key: (string
                (string_content) @font-lock-keyword-face)))))))
 
-(add-hook 'typescript-ts-mode-local-vars-hook #'lsp! 'append)
-(add-hook 'tsx-ts-mode-local-vars-hook #'lsp! 'append)
-(add-hook 'js-ts-mode-local-vars-hook #'lsp! 'append)
-
 (autoload 'jsx-ts-extras-auto-close-mode "jsx-ts-extras")
 (add-hook 'tsx-ts-mode-hook #'jsx-ts-extras-auto-close-mode)
 (autoload 'jsx-ts-extras-auto-open-tag-mode "jsx-ts-extras")
@@ -597,6 +577,8 @@ CSS. If `arg' is non-nil, then prompts for a base. Base defaults to 16."
    :mode tsx-ts-mode
    (:localleader
     :desc "Go to matching element tag" "m" #'jsx-ts-extras-element-match))
+
+(set-tree-sitter! 'conf-toml-mode 'toml-ts-mode)
 
 ;;; gptel
 
