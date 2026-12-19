@@ -308,7 +308,7 @@ want it on a key that's easier to hit"
 (after! orderless
   (add-to-list 'orderless-style-dispatchers #'schmo/+vertico-orderless-dispatch)
   ;; fall back on fussy for automatic fuzzy matching if I get lazy using orderless
-  (setq completion-styles '(orderless fussy basic)))
+  (setq completion-styles '(fussy orderless basic)))
 
 ;; I have no use for the default C-o mapping
 (map! :i "C-o" #'completion-at-point)
