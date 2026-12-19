@@ -490,6 +490,8 @@ CSS. If `arg' is non-nil, then prompts for a base. Base defaults to 16."
 (setq org-directory "~/org/")
 (add-to-list 'org-modules 'ol-info)
 
+(add-hook! 'doom-docs-mode-hook (org-fold-show-all))
+
 ;;; better-jumper
 
 (advice-add 'avy-action-goto :around #'doom-set-jump-maybe-a)
