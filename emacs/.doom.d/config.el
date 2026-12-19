@@ -454,6 +454,19 @@ want it on a key that's easier to hit"
 (after! helpful
   (add-to-list 'helpful-demos-files
                (file-name-concat straight-base-dir "repos" "helpful" "helpful-demos.org")))
+
+(after! docker
+  (when (executable-find "podman")
+    (setq docker-command "podman")
+    (aio-defun schmo/docker-volume-dired (name)
+      "Enter `dired' in the volume named NAME.
+
+This is a copy of `docker-volume-dired' without the /sudo:: TRAMP prefix."
+      (interactive (list (docker-volume-read-name)))
+      (let ((path (s-trim-right (aio-await (docker-run-docker-async "inspect" "-f" "\"{{ .Mountpoint }}\"" name)))))
+        (dired path)))
+    (advice-add 'docker-volume-dired :override 'schmo/docker-volume-dired)))
+
 ;;; CSS
 
 (defun schmo/insert-relative-units (val &optional arg)
